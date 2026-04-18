@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Laboratorio Fénix Gold v9.0 - Historial Completo + CSV</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        body { background: #0d1117; color: #c9d1d9; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+        .container { display: flex; gap: 20px; background: #161b22; padding: 25px; border-radius: 15px; border: 1px solid #30363d; flex-wrap: wrap; justify-content: center; }
+        canvas { border-radius: 8px; background: #000; border: 1px solid #30363d; }
+        .panel { width: 420px; display: flex; flex-direction: column; gap: 15px; }
+        .card { background: #21262d; padding: 15px; border-radius: 10px; border: 1px solid #3b434b; }
+        .dashboard { font-family: monospace; font-size: 1.1em; display: flex; justify-content: space-between; }
+        .tuning-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+        input[type="number"], input[type="text"] { background: #0d1117; color: #58a6ff; border: 1px solid #444; padding: 5px; border-radius: 4px; width: 90%; }
+        select { background: #0d1117; color: white; border: 1px solid #444; padding: 8px; border-radius: 4px; width: 100%; cursor: pointer; }
+        .btn-power { width: 70px; height: 70px; border-radius: 50%; border: none; background: radial-gradient(#ff4b4b, #8b0000); color: white; font-weight: bold; font-size: 24px; cursor: pointer; box-shadow: 0 0 10px rgba(255,0,0,0.5); transition: 0.05s linear; }
+        .btn-power:active { transform: scale(0.95); }
+        .btn-reset { background: #1f6feb; color: white; border: none; padding: 10px; border-radius: 5px; cursor: pointer; width: 48%; font-weight: bold; }
+        .btn-print { background: #238636; color: white; border: none; padding: 10px; border-radius: 5px; cursor: pointer; width: 100%; margin-top: 10px; font-weight: bold; }
+        .btn-data { background: #6e7681; color: white; border: none; padding: 10px; border-radius: 5px; cursor: pointer; width: 100%; margin-top: 5px; }
+        .flex-buttons { display: flex; justify-content: space-between; gap: 10px; margin-top: 5px; }
+        #osciloscopio { background: #000; border: 1px solid #58a6ff; border-radius: 5px; width: 100%; max-width: 615px; }
+        .info-text { font-size: 0.8rem; color: #8b949e; margin-top: 5px; text-align: center; }
+        .model-equation, .controller-model { font-family: monospace; font-size: 0.8rem; background: #0d1117; padding: 8px; border-radius: 6px; border-left: 3px solid #58a6ff; margin-top: 5px; }
+        .error-panel { display: flex; align-items: center; gap: 15px; flex-wrap: wrap; }
+        .error-bar { flex: 1; height: 20px; background: #30363d; border-radius: 10px; overflow: hidden; }
+        .error-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #ff7b72, #f0883e); transition: width 0.1s; }
+        .error-value { font-size: 1.4rem; font-weight: bold; min-width: 70px; }
+        canvas.mini-osc { background: #000; border-radius: 5px; margin-top: 5px; }
+    </style>
+</head>
+<body>
+    <h1>🚀 PROYECTO FÉNIX: LABORATORIO GOLD v9.0 (Historial Completo)</h1>
+    
+    <div class="container" id="captureArea">
+        <canvas id="fenixCanvas" width="220" height="420"></canvas>
+
+        <div class="panel">
+            <div class="card">
+                <label>📍 SISTEMA:</label>
+                <select id="plantaSelect">
+                    <option value="ideal">IDEAL (ESPACIO DE ESTADOS LINEALIZADO)</option>
+                    <option value="real">REAL (RETRASO + RUIDO + FRICCIÓN)</option>
+                </select>
+                <div id="modeloDisplay" class="model-equation"></div>
+                <label style="margin-top: 10px; display: block;">🧠 CEREBRO:</label>
+                <select id="controlSelect">
+                    <option value="manual">MANUAL (BOTÓN/TECLA)</option>
+                    <option value="pid">PID (DESDE CERO)</option>
+                    <option value="lqr">LQR (DESDE CERO)</option>
+                    <option value="fuzzy">LÓGICA DIFUSA (DESDE CERO)</option>
+                    <option value="mpc">MPC PREDICTIVO (AJUSTABLE)</option>
+                    <option value="nn">RED NEURONAL (MLP)</option>
+                </select>
+                <div id="controllerModel" class="controller-model"></div>
+            </div>
+
+            <div class="card dashboard">
+                <span>📏 Nivel: <span id="h_val">1.00</span> m</span>
+                <span>🎯 Obj: 4.00 m</span>
+                <span>⚡ U: <span id="u_val">0</span>%</span>
+            </div>
+
+            <div class="card">
+                <div class="error-panel">
+                    <span>❌ Error:</span>
+                    <div class="error-bar"><div id="errorFill" class="error-fill"></div></div>
+                    <span id="errorValue" class="error-value">0.00 m</span>
+                </div>
+                <canvas id="miniErrorCanvas" width="280" height="40" class="mini-osc"></canvas>
+            </div>
+
+            <div class="card">
+                <div id="tuningControls" class="tuning-grid"></div>
+                <div style="display: flex; justify-content: center; margin: 10px 0;">
+                    <button class="btn-power" id="btnPower">U</button>
+                </div>
+                <div class="info-text">💡 Mantén presionado el botón o la tecla [ESPACIO / U] para subir la bola (solo modo manual)</div>
+                <div class="flex-buttons">
+                    <button class="btn-reset" id="resetBtn">🔄 Reset Nivel</button>
+                    <button class="btn-reset" id="resetIntegralBtn">🧹 Reset Integral</button>
+                </div>
+                <button class="btn-print" id="reportBtn">📸 DESCARGAR GRÁFICA COMPLETA</button>
+                <button class="btn-data" id="csvBtn">📊 DESCARGAR DATOS (CSV)</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Osciloscopio en tiempo real (últimos 120 puntos) -->
+    <canvas id="osciloscopio" width="615" height="150"></canvas>
+
+    <script>
+        // --- Elementos DOM ---
+        const canvas = document.getElementById('fenixCanvas');
+        const ctx = canvas.getContext('2d');
+        const osc = document.getElementById('osciloscopio');
+        const octx = osc.getContext('2d');
+        const miniCanvas = document.getElementById('miniErrorCanvas');
+        const miniCtx = miniCanvas.getContext('2d');
+        const plantaSelect = document.getElementById('plantaSelect');
+        const controlSelect = document.getElementById('controlSelect');
+        const tuningDiv = document.getElementById('tuningControls');
+        const resetBtn = document.getElementById('resetBtn');
+        const resetIntegralBtn = document.getElementById('resetIntegralBtn');
+        const reportBtn = document.getElementById('reportBtn');
+        const csvBtn = document.getElementById('csvBtn');
+        const powerBtn = document.getElementById('btnPower');
+        const modeloDiv = document.getElementById('modeloDisplay');
+        const controllerModelDiv = document.getElementById('controllerModel');
+        const errorFillDiv = document.getElementById('errorFill');
+        const errorValueSpan = document.getElementById('errorValue');
+
+        // --- Parámetros físicos ---
+        const g = 9.81;
+        const A_max = 18.0;
+        const u_eq = g / A_max; // 0.545
+        
+        // --- Simulación ---
+        let dt = 0.04;
+        let x = [1.0, 0.0];
+        let u_manual = 0;
+        let u_auto = 0;
+        let setpoint = 4.0;
+        let errInt = 0;
+        let tipoPlanta = 'ideal';
+        let tipoControl = 'manual';
+        
+        // Retraso y ruido
+        let colaU = new Array(4).fill(u_eq);
+        
+        // Historial completo (para gráfica y CSV)
+        let fullHistory = [];      // almacena {t, h}
+        let startTime = 0;
+        let lastTimestamp = 0;
+        
+        // Historial para osciloscopio en tiempo real (ventana de 120 puntos)
+        let realtimeHistory = new Array(120).fill(1.0);
+        
+        // Historial de error para minigráfico
+        let errorHistory = new Array(50).fill(0);
+        
+        // Ruido
+        let noiseLevel = 0.02;
+        
+        // Parámetros de controladores (inician en cero)
+        let pid = { kp: 0, ki: 0, kd: 0 };
+        let lqr = { k1: 0, k2: 0 };
+        let fuzzy = { ke: 0, kd: 0, ku: 0 };
+        let mpc = { R: 0.1, N: 5 };
+        let nn = {
+            w1: [[0,0],[0,0],[0,0],[0,0]],
+            b1: [0,0,0,0],
+            w2: [[0],[0],[0],[0]],
+            b2: 0
+        };
+        
+        // --- Funciones auxiliares ---
+        function reiniciarEstado() {
+            x = [1.0, 0.0];
+            errInt = 0;
+            // Reiniciar historiales
+            fullHistory = [];
+            startTime = performance.now() / 1000;
+            lastTimestamp = startTime;
+            // Registrar punto inicial
+            fullHistory.push({ t: 0, h: x[0] });
+            realtimeHistory.fill(1.0);
+            errorHistory.fill(0);
+            colaU.fill(u_eq);
+            actualizarDashboard();
+        }
+        
+        function resetIntegral() { errInt = 0; }
+        
+        function actualizarDashboard() {
+            document.getElementById('h_val').innerText = x[0].toFixed(2);
+            let u_final = (tipoControl === 'manual') ? u_manual : u_auto;
+            u_final = Math.min(1, Math.max(0, u_final));
+            document.getElementById('u_val').innerText = (u_final * 100).toFixed(0);
+            let error = setpoint - x[0];
+            errorValueSpan.innerText = error.toFixed(2) + ' m';
+            let errorPercent = Math.min(100, Math.abs(error)/8*100);
+            errorFillDiv.style.width = errorPercent + '%';
+            errorFillDiv.style.backgroundColor = error >= 0 ? '#ff7b72' : '#f0883e';
+            errorHistory.push(error);
+            errorHistory.shift();
+            miniCtx.clearRect(0, 0, miniCanvas.width, miniCanvas.height);
+            miniCtx.strokeStyle = '#ff7b72';
+            miniCtx.beginPath();
+            for (let i=0; i<errorHistory.length; i++) {
+                let y = miniCanvas.height/2 - (errorHistory[i]/8)*miniCanvas.height/2;
+                if(i===0) miniCtx.moveTo(i* (miniCanvas.width/errorHistory.length), y);
+                else miniCtx.lineTo(i* (miniCanvas.width/errorHistory.length), y);
+            }
+            miniCtx.stroke();
+        }
+        
+        // --- Modelos matemáticos de planta ---
+        function actualizarModelo() {
+            if (tipoPlanta === 'ideal') {
+                modeloDiv.innerHTML = `📐 <strong>Modelo Ideal (Linealizado)</strong><br>
+                dv/dt = ${A_max}·u - 3·v - ${g}<br>
+                u<sub>eq</sub> = ${u_eq.toFixed(3)}<br>
+                Espacio estados: ẋ = [0 1; 0 -3]x + [0;18]u, y = [1 0]x`;
+            } else {
+                modeloDiv.innerHTML = `📐 <strong>Modelo Real</strong><br>
+                dv/dt = ${A_max}·u(t-τ) - 5·v - ${g}, τ≈0.16s<br>
+                Ruido medición ±${(noiseLevel*100).toFixed(0)}cm`;
+            }
+        }
+        
+        // --- Modelos de controladores ---
+        function actualizarControllerModel() {
+            if (tipoControl === 'pid') {
+                controllerModelDiv.innerHTML = `🧠 <strong>PID:</strong> u = u_eq + Kp·e + Ki·∫e dt - Kd·v`;
+            } else if (tipoControl === 'lqr') {
+                controllerModelDiv.innerHTML = `🧠 <strong>LQR:</strong> u = u_eq + K1·e - K2·v`;
+            } else if (tipoControl === 'fuzzy') {
+                controllerModelDiv.innerHTML = `🧠 <strong>Difuso:</strong> 9 reglas (error y derivada), salida = u_eq + Ku·Δ(e,ė)`;
+            } else if (tipoControl === 'mpc') {
+                controllerModelDiv.innerHTML = `🧠 <strong>MPC:</strong> Minimiza Σ (e(k+i)² + R·Δu²) horizonte N=${mpc.N}`;
+            } else if (tipoControl === 'nn') {
+                controllerModelDiv.innerHTML = `🧠 <strong>Red Neuronal:</strong> 2 entradas (e, ė) → capa oculta 4 tanh → salida Δu`;
+            } else {
+                controllerModelDiv.innerHTML = `🧠 <strong>Manual:</strong> Botón/tecla aplica u=1 mientras se presiona.`;
+            }
+        }
+        
+        // --- Controladores (fuzzy, mpc, nn) ---
+        function fuzzyControl(error, derivError) {
+            let e_scaled = error * fuzzy.ke;
+            let de_scaled = derivError * fuzzy.kd;
+            let e_norm = Math.min(1, Math.max(-1, e_scaled / 4.0));
+            let de_norm = Math.min(1, Math.max(-1, de_scaled / 2.0));
+            let muE_N = Math.max(0, 1 + e_norm);
+            let muE_Z = 1 - Math.abs(e_norm);
+            let muE_P = Math.max(0, e_norm);
+            let muD_N = Math.max(0, 1 + de_norm);
+            let muD_Z = 1 - Math.abs(de_norm);
+            let muD_P = Math.max(0, de_norm);
+            const reglas = [
+                { w: Math.min(muE_N, muD_N), salida: 0.45 }, { w: Math.min(muE_N, muD_Z), salida: 0.35 },
+                { w: Math.min(muE_N, muD_P), salida: 0.20 }, { w: Math.min(muE_Z, muD_N), salida: -0.05 },
+                { w: Math.min(muE_Z, muD_Z), salida: 0.00 }, { w: Math.min(muE_Z, muD_P), salida: 0.05 },
+                { w: Math.min(muE_P, muD_N), salida: -0.20 }, { w: Math.min(muE_P, muD_Z), salida: -0.35 },
+                { w: Math.min(muE_P, muD_P), salida: -0.45 }
+            ];
+            let sumaPesos = 0, sumaSalida = 0;
+            for (let r of reglas) { sumaPesos += r.w; sumaSalida += r.w * r.salida; }
+            let delta = (sumaPesos > 0) ? (sumaSalida / sumaPesos) : 0;
+            let u = u_eq + delta * fuzzy.ku;
+            return Math.min(1, Math.max(0, u));
+        }
+        
+        function mpcControl(error, v) {
+            let N = mpc.N;
+            let R = mpc.R;
+            let A = [[1, -dt], [0, 1 - 3*dt]];
+            let B = [0, 18*dt];
+            let x0 = [error, v];
+            let bestDu = 0;
+            let bestJ = Infinity;
+            for (let du = -0.2; du <= 0.2; du += 0.02) {
+                let J = 0;
+                let xk = [...x0];
+                let uk = du;
+                for (let i=0; i<N; i++) {
+                    J += xk[0]*xk[0] + R*uk*uk;
+                    let e_next = xk[0] + xk[1]*dt;
+                    let v_next = xk[1] + (18*uk - 3*xk[1])*dt;
+                    xk = [e_next, v_next];
+                    uk = du;
+                }
+                if (J < bestJ) { bestJ = J; bestDu = du; }
+            }
+            let u = u_eq + bestDu;
+            return Math.min(1, Math.max(0, u));
+        }
+        
+        function nnControl(error, derivError) {
+            let inputs = [Math.min(1, Math.max(-1, error/4)), Math.min(1, Math.max(-1, derivError/2))];
+            let hidden = [];
+            for (let i=0; i<4; i++) {
+                let z = nn.b1[i];
+                for (let j=0; j<2; j++) z += nn.w1[i][j] * inputs[j];
+                hidden.push(Math.tanh(z));
+            }
+            let output = nn.b2;
+            for (let i=0; i<4; i++) output += nn.w2[i][0] * hidden[i];
+            let deltaU = Math.min(0.4, Math.max(-0.4, output));
+            let u = u_eq + deltaU;
+            return Math.min(1, Math.max(0, u));
+        }
+        
+        // --- Cálculo de acción de control ---
+        function calcularControl() {
+            let h = x[0], v = x[1];
+            let error = setpoint - h;
+            
+            if (tipoControl === 'pid') {
+                pid.kp = parseFloat(document.getElementById('kp')?.value || 0);
+                pid.ki = parseFloat(document.getElementById('ki')?.value || 0);
+                pid.kd = parseFloat(document.getElementById('kd')?.value || 0);
+                errInt += error * dt;
+                errInt = Math.min(1, Math.max(-1, errInt));
+                u_auto = u_eq + pid.kp * error + pid.ki * errInt - pid.kd * v;
+            } 
+            else if (tipoControl === 'lqr') {
+                lqr.k1 = parseFloat(document.getElementById('k1')?.value || 0);
+                lqr.k2 = parseFloat(document.getElementById('k2')?.value || 0);
+                u_auto = u_eq + lqr.k1 * error - lqr.k2 * v;
+            } 
+            else if (tipoControl === 'fuzzy') {
+                fuzzy.ke = parseFloat(document.getElementById('fuzzy_ke')?.value || 0);
+                fuzzy.kd = parseFloat(document.getElementById('fuzzy_kd')?.value || 0);
+                fuzzy.ku = parseFloat(document.getElementById('fuzzy_ku')?.value || 0);
+                let derivError = -v;
+                u_auto = fuzzyControl(error, derivError);
+            }
+            else if (tipoControl === 'mpc') {
+                mpc.R = parseFloat(document.getElementById('mpc_R')?.value || 0.1);
+                mpc.N = parseInt(document.getElementById('mpc_N')?.value || 5);
+                u_auto = mpcControl(error, v);
+            }
+            else if (tipoControl === 'nn') {
+                try {
+                    let w1_str = document.getElementById('nn_w1')?.value || '0,0,0,0,0,0,0,0';
+                    let w1_arr = w1_str.split(',').map(Number);
+                    for (let i=0; i<4; i++) for (let j=0; j<2; j++) nn.w1[i][j] = w1_arr[i*2+j] || 0;
+                    let b1_str = document.getElementById('nn_b1')?.value || '0,0,0,0';
+                    let b1_arr = b1_str.split(',').map(Number);
+                    for (let i=0; i<4; i++) nn.b1[i] = b1_arr[i] || 0;
+                    let w2_str = document.getElementById('nn_w2')?.value || '0,0,0,0';
+                    let w2_arr = w2_str.split(',').map(Number);
+                    for (let i=0; i<4; i++) nn.w2[i][0] = w2_arr[i] || 0;
+                    nn.b2 = parseFloat(document.getElementById('nn_b2')?.value || 0);
+                } catch(e) { console.warn(e); }
+                let derivError = -v;
+                u_auto = nnControl(error, derivError);
+            }
+            else {
+                u_auto = u_eq;
+            }
+            u_auto = Math.min(1, Math.max(0, u_auto));
+        }
+        
+        // --- Dinámica de la planta ---
+        function actualizarPlanta() {
+            let u_cmd = (tipoControl === 'manual') ? u_manual : u_auto;
+            u_cmd = Math.min(1, Math.max(0, u_cmd));
+            let u_eff;
+            if (tipoPlanta === 'real') {
+                colaU.push(u_cmd);
+                u_eff = colaU.shift();
+            } else {
+                u_eff = u_cmd;
+                colaU.push(u_cmd);
+                colaU.shift();
+            }
+            let damping = (tipoPlanta === 'real') ? 5.0 : 3.0;
+            let acc = A_max * u_eff - damping * x[1] - g;
+            let v_new = x[1] + acc * dt;
+            let h_new = x[0] + v_new * dt;
+            if (h_new <= 0.1) { h_new = 0.1; v_new = Math.abs(v_new) * 0.4; }
+            if (h_new >= 7.8) { h_new = 7.8; v_new = -Math.abs(v_new) * 0.4; }
+            x = [h_new, v_new];
+            
+            // Ruido en la medición (solo visual para el osciloscopio y fullHistory)
+            let h_mostrada = x[0];
+            if (tipoPlanta === 'real') {
+                let ruido = (Math.random() - 0.5) * noiseLevel * 2;
+                h_mostrada = Math.min(7.8, Math.max(0.1, h_mostrada + ruido));
+            }
+            
+            // Guardar en historial completo (tiempo simulado)
+            let now = (performance.now() / 1000) - startTime;
+            fullHistory.push({ t: now, h: h_mostrada });
+            
+            // Actualizar ventana en tiempo real (últimos 120)
+            realtimeHistory.push(h_mostrada);
+            realtimeHistory.shift();
+        }
+        
+        // --- Dibujos ---
+        function dibujarTanque() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = "#555";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(80, 20, 60, 380);
+            ctx.fillStyle = "#f0883e";
+            ctx.fillRect(100, 10, 20, 10);
+            let yObj = 400 - (setpoint / 8.0) * 380;
+            ctx.beginPath();
+            ctx.moveTo(70, yObj);
+            ctx.lineTo(150, yObj);
+            ctx.strokeStyle = "#ff7b72";
+            ctx.setLineDash([5, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = "#ff7b72";
+            ctx.fillText("Objetivo", 152, yObj-2);
+            let yBola = 400 - (x[0] / 8.0) * 380;
+            ctx.fillStyle = "#f0883e";
+            ctx.beginPath();
+            ctx.arc(110, yBola, 12, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#000";
+            ctx.beginPath();
+            ctx.arc(105, yBola-2, 3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        
+        function dibujarOsciloscopio() {
+            octx.clearRect(0, 0, osc.width, osc.height);
+            octx.strokeStyle = "#58a6ff";
+            octx.lineWidth = 2;
+            octx.beginPath();
+            for (let i=0; i<realtimeHistory.length; i++) {
+                let y = 150 - (realtimeHistory[i] * 18);
+                if (i===0) octx.moveTo(i*5.2, y);
+                else octx.lineTo(i*5.2, y);
+            }
+            octx.stroke();
+            octx.setLineDash([5, 5]);
+            octx.strokeStyle = "red";
+            octx.beginPath();
+            let ySet = 150 - (setpoint * 18);
+            octx.moveTo(0, ySet);
+            octx.lineTo(osc.width, ySet);
+            octx.stroke();
+            octx.setLineDash([]);
+        }
+        
+        // --- Generar gráfica completa (todo el historial) ---
+        function generarGraficaCompleta() {
+            if (fullHistory.length < 2) {
+                alert("No hay suficientes datos aún. Espera unos segundos.");
+                return;
+            }
+            // Crear canvas temporal
+            const width = Math.max(800, fullHistory.length * 2); // 2 píxeles por punto
+            const height = 400;
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = width;
+            tempCanvas.height = height;
+            const tempCtx = tempCanvas.getContext('2d');
+            
+            // Fondo negro
+            tempCtx.fillStyle = "#0d1117";
+            tempCtx.fillRect(0, 0, width, height);
+            
+            // Margenes
+            const margin = 40;
+            const graphWidth = width - 2*margin;
+            const graphHeight = height - 2*margin;
+            
+            // Encontrar mínimos y máximos de altura
+            let minH = Math.min(...fullHistory.map(p => p.h), 0);
+            let maxH = Math.max(...fullHistory.map(p => p.h), 8);
+            minH = Math.min(minH, setpoint);
+            maxH = Math.max(maxH, setpoint);
+            const rangeH = maxH - minH;
+            
+            // Ejes
+            tempCtx.strokeStyle = "#ccc";
+            tempCtx.lineWidth = 1;
+            // Eje Y
+            tempCtx.beginPath();
+            tempCtx.moveTo(margin, margin);
+            tempCtx.lineTo(margin, height-margin);
+            tempCtx.stroke();
+            // Eje X
+            tempCtx.beginPath();
+            tempCtx.moveTo(margin, height-margin);
+            tempCtx.lineTo(width-margin, height-margin);
+            tempCtx.stroke();
+            
+            // Etiquetas
+            tempCtx.fillStyle = "#c9d1d9";
+            tempCtx.font = "12px monospace";
+            tempCtx.fillText("Tiempo (s)", width/2 - 30, height - 10);
+            tempCtx.save();
+            tempCtx.translate(15, height/2);
+            tempCtx.rotate(-Math.PI/2);
+            tempCtx.fillText("Altura (m)", -20, 0);
+            tempCtx.restore();
+            
+            // Dibujar setpoint (línea roja)
+            const ySet = height - margin - ((setpoint - minH)/rangeH) * graphHeight;
+            tempCtx.beginPath();
+            tempCtx.moveTo(margin, ySet);
+            tempCtx.lineTo(width-margin, ySet);
+            tempCtx.strokeStyle = "#ff7b72";
+            tempCtx.setLineDash([5,5]);
+            tempCtx.stroke();
+            tempCtx.setLineDash([]);
+            
+            // Dibujar la curva de nivel
+            tempCtx.beginPath();
+            tempCtx.strokeStyle = "#58a6ff";
+            tempCtx.lineWidth = 2;
+            let first = true;
+            for (let i=0; i<fullHistory.length; i++) {
+                const p = fullHistory[i];
+                const xPixel = margin + (p.t / fullHistory[fullHistory.length-1].t) * graphWidth;
+                const yPixel = height - margin - ((p.h - minH)/rangeH) * graphHeight;
+                if (first) {
+                    tempCtx.moveTo(xPixel, yPixel);
+                    first = false;
+                } else {
+                    tempCtx.lineTo(xPixel, yPixel);
+                }
+            }
+            tempCtx.stroke();
+            
+            // Título
+            tempCtx.fillStyle = "#58a6ff";
+            tempCtx.font = "bold 16px sans-serif";
+            tempCtx.fillText("Evolución del nivel - Historial completo", width/2-180, 25);
+            
+            // Descargar
+            const link = document.createElement('a');
+            link.download = 'historial_completo.png';
+            link.href = tempCanvas.toDataURL();
+            link.click();
+        }
+        
+        // --- Exportar CSV ---
+        function exportarCSV() {
+            if (fullHistory.length === 0) {
+                alert("No hay datos para exportar.");
+                return;
+            }
+            let csvContent = "Tiempo (s),Altura (m)\n";
+            for (let p of fullHistory) {
+                csvContent += `${p.t.toFixed(3)},${p.h.toFixed(4)}\n`;
+            }
+            const blob = new Blob([csvContent], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'datos_nivel.csv';
+            link.click();
+            URL.revokeObjectURL(url);
+        }
+        
+        // --- Interfaz de usuario dinámica ---
+        function actualizarInterfaz() {
+            tipoControl = controlSelect.value;
+            if (tipoControl === 'manual') {
+                tuningDiv.innerHTML = '<div style="grid-column:1/3">🎮 Mantén presionado botón/tecla</div>';
+            } else if (tipoControl === 'pid') {
+                tuningDiv.innerHTML = `<div><label>Kp</label><input type="number" id="kp" value="0" step="0.2"></div>
+                                       <div><label>Ki</label><input type="number" id="ki" value="0" step="0.1"></div>
+                                       <div><label>Kd</label><input type="number" id="kd" value="0" step="0.2"></div>`;
+            } else if (tipoControl === 'lqr') {
+                tuningDiv.innerHTML = `<div><label>K1</label><input type="number" id="k1" value="0" step="0.2"></div>
+                                       <div><label>K2</label><input type="number" id="k2" value="0" step="0.1"></div>`;
+            } else if (tipoControl === 'fuzzy') {
+                tuningDiv.innerHTML = `<div><label>Ke</label><input type="number" id="fuzzy_ke" value="0" step="0.5"></div>
+                                       <div><label>Kd</label><input type="number" id="fuzzy_kd" value="0" step="0.5"></div>
+                                       <div><label>Ku</label><input type="number" id="fuzzy_ku" value="0" step="0.5"></div>`;
+            } else if (tipoControl === 'mpc') {
+                tuningDiv.innerHTML = `<div><label>R (peso control)</label><input type="number" id="mpc_R" value="0.1" step="0.05"></div>
+                                       <div><label>N horizonte</label><input type="number" id="mpc_N" value="5" step="1" min="1" max="10"></div>`;
+            } else if (tipoControl === 'nn') {
+                tuningDiv.innerHTML = `<div style="grid-column:1/3"><label>Pesos W1 (4x2)</label><input type="text" id="nn_w1" value="1,0.5,-1,0.2,0.8,-0.3,-0.5,0.1" size="20"></div>
+                                       <div><label>Bias1</label><input type="text" id="nn_b1" value="0.2,-0.1,0.3,0" size="10"></div>
+                                       <div><label>W2 (4x1)</label><input type="text" id="nn_w2" value="0.5,-0.4,0.6,-0.2" size="10"></div>
+                                       <div><label>Bias2</label><input type="number" id="nn_b2" value="0" step="0.1"></div>
+                                       <div style="grid-column:1/3; font-size:0.7rem;">💡 Formato: lista separada por comas</div>`;
+            }
+            errInt = 0;
+            actualizarControllerModel();
+        }
+        
+        function setPlanta() {
+            tipoPlanta = plantaSelect.value;
+            actualizarModelo();
+            reiniciarEstado();
+        }
+        
+        // --- Bucle principal ---
+        let intervalId;
+        function simular() {
+            calcularControl();
+            actualizarPlanta();
+            dibujarTanque();
+            dibujarOsciloscopio();
+            actualizarDashboard();
+        }
+        function iniciarSimulacion() {
+            if (intervalId) clearInterval(intervalId);
+            intervalId = setInterval(simular, dt*1000);
+        }
+        
+        // --- Eventos UI ---
+        controlSelect.addEventListener('change', () => { actualizarInterfaz(); errInt=0; });
+        plantaSelect.addEventListener('change', () => { setPlanta(); errInt=0; });
+        powerBtn.addEventListener('mousedown', () => { if(tipoControl==='manual') u_manual=1.0; });
+        powerBtn.addEventListener('mouseup', () => { u_manual=0; });
+        powerBtn.addEventListener('mouseleave', () => { u_manual=0; });
+        powerBtn.addEventListener('touchstart', (e) => { e.preventDefault(); if(tipoControl==='manual') u_manual=1.0; });
+        powerBtn.addEventListener('touchend', (e) => { e.preventDefault(); u_manual=0; });
+        window.addEventListener('keydown', (e) => {
+            if (tipoControl==='manual' && (e.code==='Space' || e.key==='u'|| e.key==='U')) {
+                e.preventDefault(); u_manual=1.0;
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            if (tipoControl==='manual' && (e.code==='Space' || e.key==='u'|| e.key==='U')) {
+                e.preventDefault(); u_manual=0;
+            }
+        });
+        resetBtn.addEventListener('click', () => { reiniciarEstado(); errInt=0; });
+        resetIntegralBtn.addEventListener('click', () => { errInt=0; });
+        reportBtn.addEventListener('click', generarGraficaCompleta);
+        csvBtn.addEventListener('click', exportarCSV);
+        
+        // --- Inicialización ---
+        actualizarInterfaz();
+        setPlanta();
+        iniciarSimulacion();
+    </script>
+</body>
+</html>
